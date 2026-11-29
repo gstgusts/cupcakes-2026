@@ -1,0 +1,57 @@
+@startuml keycloak-auth-react-app
+title React app (react-app, :5173): Keycloak login with the public client "cupcakes-spa"\n(authorization code flow + PKCE in the browser, Bearer token for the API)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ParticipantPadding 15
+skinparam SequenceMessageAlign center
+autonumber
+
+actor "User" as user
+participant "Browser\nReact app :5173\n(keycloak-js)" as app
+participant "Keycloak\n(:8080, realm cupcakes)" as keycloak
+participant "Vite dev server :5173\n(proxy /api)" as vite
+participant "Flask API\n(web :5000, /api)" as api
+database "PostgreSQL" as db
+
+user -> app : open http://localhost:5173
+app -> app : main.tsx: initKeycloak() before React starts\nkeycloak.init({ onLoad: "login-required", pkceMethod: "S256" })\ncreate code_verifier, code_challenge = SHA-256(code_verifier)
+app -> keycloak : redirect to /auth\nclient_id=cupcakes-spa, code_challenge, redirect_uri=http://localhost:5173/
+user -> keycloak : username + password
+keycloak --> app : redirect to http://localhost:5173/?code=...
+app -> keycloak : POST /token from the browser (CORS allowed by webOrigins)\ncode + **code_verifier**, no client secret
+keycloak --> app : access token (JWT, about 5 min), refresh token, ID token
+app -> app : createRoot(...).render(<App />)\nApp.tsx: name from keycloak.tokenParsed
+
+== Calling the API (App.tsx useEffect, PredictionForm.tsx) ==
+app -> app : api.ts: keycloak.updateToken(30)\n(refresh if it expires within 30 s)
+app -> vite : GET /api/predictions\nAuthorization: Bearer <access token>
+vite -> api : forwards /api (same origin for the browser, no CORS)
+api -> keycloak : GET /certs: realm public keys (JWKS)\nonly the first time, then cached for an hour
+keycloak --> api : public keys
+api -> api : check the token: signature (JWKS), iss, exp,\ntyp = "Bearer", azp = "cupcakes-spa"
+api -> db : load predictions
+db --> api : rows
+api --> vite : 200 JSON
+vite --> app : 200 JSON
+app -> app : setPredictions(rows): React renders the list
+
+== Token about to expire ==
+app -> keycloak : POST /token, grant_type=refresh_token
+keycloak --> app : new access token
+
+== Missing or invalid token ==
+app -> api : request without a valid token
+api --> app : 401 {"error": "..."}
+app -> keycloak : keycloak.login() (back to the login page)
+
+== Sign out ==
+app -> keycloak : keycloak.logout({ redirectUri: origin })
+keycloak --> app : redirect back to the app (login page again)
+
+note over app, keycloak
+  The browser cannot keep a secret, so a public client uses
+  PKCE instead: only the browser that created code_verifier
+  can exchange the code for tokens.
+end note
+@enduml

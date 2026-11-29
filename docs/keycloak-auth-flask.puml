@@ -1,0 +1,52 @@
+@startuml keycloak-auth-flask
+title Flask pages: Keycloak login with the confidential client "cupcakes-web"\n(authorization code flow + PKCE, the code is exchanged by the server)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ParticipantPadding 15
+skinparam SequenceMessageAlign center
+autonumber
+
+actor "User" as user
+participant "Browser" as browser
+participant "Flask\n(web :5000)" as flask
+participant "Keycloak\n(:8080, realm cupcakes)" as keycloak
+database "PostgreSQL" as db
+
+user -> browser : open http://localhost:5000/profile
+browser -> flask : GET /profile
+flask --> browser : 302 to /auth/login (not logged in)
+browser -> flask : GET /auth/login
+flask --> browser : 302 to Keycloak /auth\nclient_id=cupcakes-web, code_challenge (PKCE), state, nonce
+browser -> keycloak : GET login page
+user -> keycloak : username + password
+keycloak --> browser : 302 to /auth/callback?code=...&state=...
+browser -> flask : GET /auth/callback?code=...
+flask -> keycloak : POST /token (over the Docker network)\ncode + code_verifier + **client secret**
+keycloak --> flask : ID token, access token, refresh token
+flask -> flask : check ID token: signature, issuer, nonce;\nemail must be verified
+flask -> flask : save identity (email, roles) in the session
+flask --> browser : 302 to /profile + session cookie
+browser -> flask : GET /profile (session cookie)
+flask -> db : find the profile by email
+db --> flask : user row
+flask --> browser : HTML page
+
+== Later requests ==
+browser -> flask : any page (session cookie)
+flask -> flask : login_required / role_required("admin")\nread the session, no Keycloak call
+flask --> browser : HTML (or 403 without the role)
+
+== Logout ==
+browser -> flask : GET /auth/logout
+flask -> flask : clear the session
+flask --> browser : 302 to Keycloak end_session (id_token_hint)
+browser -> keycloak : end the Keycloak session
+keycloak --> browser : 302 back to http://localhost:5000/
+
+note over browser, flask
+  The tokens stay on the server. The browser only gets
+  the Flask session cookie. The client secret proves
+  to Keycloak that the request comes from Flask.
+end note
+@enduml

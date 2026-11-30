@@ -6,7 +6,7 @@ from sqlalchemy.orm import joinedload
 
 from ..models import Prediction, PredictionModel
 from ..models.base import db
-from ..services.forecast import recommended_quantity
+from ..services.forecast import demand_curve, recommended_quantity
 from ..services.token_auth import api_login_required
 from ..validations.prediction import to_date, validate_prediction
 from . import api_bp
@@ -75,6 +75,22 @@ def create_prediction():
     # The Flask page of the new prediction
     response.headers["Location"] = url_for("predictions.show", prediction_id=prediction.id)
     return response
+
+
+@api_bp.get("/predictions/<uuid:prediction_id>/distribution")
+@api_login_required
+def prediction_distribution(prediction_id):
+    """Chart data: the demand curve N(d, σ) of the prediction's model and the recommended quantity Q."""
+    prediction = db.get_or_404(Prediction, prediction_id, options=[WITH_MODEL])
+    model = prediction.prediction_model
+    return jsonify({
+        "prediction": prediction_json(prediction),
+        "average_demand": model.average_demand,
+        "demand_std_dev": model.demand_std_dev,
+        "recommended_quantity": prediction.recommended_quantity,
+        "critical_ratio": model.critical_ratio,
+        "points": demand_curve(model.average_demand, model.demand_std_dev, prediction.recommended_quantity),
+    })
 
 
 def prediction_json(prediction):

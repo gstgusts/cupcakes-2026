@@ -2,11 +2,13 @@
 import type { Prediction } from './types.ts'
 
 defineProps<{ predictions: Prediction[] }>()
+const emit = defineEmits<{ select: [prediction: Prediction] }>()
 </script>
 
 <template>
   <section class="card overflow-x-auto">
     <h2 class="px-6 pt-6 text-2xl font-extrabold">Predictions</h2>
+    <p class="px-6 text-muted">Click a prediction to see its charts.</p>
     <table class="mt-4 w-full text-left">
       <thead class="border-b border-line text-sm text-muted">
         <tr>
@@ -18,7 +20,12 @@ defineProps<{ predictions: Prediction[] }>()
         </tr>
       </thead>
       <tbody class="divide-y divide-line">
-        <tr v-for="prediction in predictions" :key="prediction.id" class="hover:bg-slate-50">
+        <tr
+          v-for="prediction in predictions"
+          :key="prediction.id"
+          class="cursor-pointer hover:bg-slate-50"
+          @click="emit('select', prediction)"
+        >
           <td class="px-6 py-4 tabular-nums">{{ prediction.date }}</td>
           <td class="px-6 py-4 font-bold">{{ prediction.cupcake.name }}</td>
           <td class="px-6 py-4">{{ prediction.store.name }}</td>

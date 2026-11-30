@@ -57,6 +57,22 @@
       </section>
 
       <section class="card p-8 sm:p-10">
+        <h2 class="text-2xl font-extrabold">Demand distribution</h2>
+        <p class="mt-1 text-muted">
+          Daily demand N(d, σ). The filled area up to Q is the probability that demand is at most Q: the critical ratio.
+        </p>
+        <canvas id="distribution-chart" class="mt-6"></canvas>
+        <p id="distribution-empty" class="mt-6 hidden text-muted">No variability (σ = 0): demand is always d.</p>
+      </section>
+
+      <section class="card p-8 sm:p-10">
+        <h2 class="text-2xl font-extrabold">Recommended, baked and sold</h2>
+        <p class="mt-1 text-muted">{{ model.cupcake.name }} at {{ model.store.name }}, last 28 days.</p>
+        <canvas id="history-chart" class="mt-6"></canvas>
+        <p id="history-empty" class="mt-6 hidden text-muted">No plans in the last 28 days.</p>
+      </section>
+
+      <section class="card p-8 sm:p-10">
         <h2 class="text-2xl font-extrabold">How it was calculated</h2>
         <p class="mt-1 text-muted">Prediction model "{{ model.name }}".</p>
 
@@ -81,4 +97,28 @@
       </div>
     </div>
   </div>
+
+  {# Charts: Chart.js from the CDN (no npm, no build step), the configurations from static/js/charts.js,
+     the data from the same JSON API as the React and Vue apps (the Flask session is the login) #}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+  <script>
+    function drawChart(url, canvasId, emptyId, hasData, makeConfig) {
+      fetch(url)
+        .then((response) => response.json())
+        .then((data) => {
+          if (hasData(data)) {
+            new Chart(document.getElementById(canvasId), makeConfig(data));
+          } else {
+            document.getElementById(canvasId).classList.add("hidden");
+            document.getElementById(emptyId).classList.remove("hidden");
+          }
+        });
+    }
+
+    drawChart("{{ url_for('api.prediction_distribution', prediction_id=prediction.id) }}",
+              "distribution-chart", "distribution-empty", (data) => data.points.length > 0, distributionChart);
+    drawChart("{{ url_for('api.prediction_model_history', model_id=model.id) }}",
+              "history-chart", "history-empty", (data) => data.days.length > 0, historyChart);
+  </script>
 {% endblock %}

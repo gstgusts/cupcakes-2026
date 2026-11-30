@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from app.services.forecast import critical_ratio, recommended_quantity, z_score
+from app.services.forecast import critical_ratio, demand_curve, recommended_quantity, z_score
 
 
 @pytest.mark.parametrize("d, sd, c, p, s, ratio, quantity", [
@@ -32,3 +32,24 @@ def test_z_score():
 def test_quantity_is_never_negative():
     # Very low CR with a large deviation would give a negative quantity
     assert recommended_quantity(5, 100, 0.01) == 0
+
+
+def test_demand_curve_case_3():
+    points = demand_curve(150, 30, 141)
+    xs = [p["x"] for p in points]
+    # From d - 3σ to d + 3σ, sorted, with Q as a point of its own
+    assert xs[0] == 60 and xs[-1] == 240
+    assert xs == sorted(xs)
+    assert 141 in xs
+    # The curve is highest at the average demand d
+    assert max(points, key=lambda p: p["y"])["x"] == 150
+    assert all(p["y"] > 0 for p in points)
+
+
+def test_demand_curve_without_negative_demand():
+    # d - 3σ = -60: demand cannot be negative
+    assert min(p["x"] for p in demand_curve(30, 30, 20)) == 0
+
+
+def test_demand_curve_without_variability():
+    assert demand_curve(150, 0, 150) == []

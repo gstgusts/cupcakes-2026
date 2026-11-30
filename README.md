@@ -123,6 +123,23 @@ Differences from `react-app` that come from the official Vite templates: the typ
 
 To run it without Docker (Node.js 22+): `cd vue-app`, `npm install`, `npm run dev`. Check types and build with `npm run build`.
 
+## Charts
+
+Two charts with [Chart.js](https://www.chartjs.org/), the same in all three apps:
+
+- **Demand distribution** of a prediction: the bell curve of daily demand N(d, σ); the area up to the recommended quantity Q is filled, and its size is the critical ratio (the picture from the lecture).
+- **Recommended, baked and sold** per day for the prediction's cupcake at its store, last 28 days (from plans and sales; `seed-demo` creates such a history).
+
+The API calculates the chart data once (`/api/predictions/<id>/distribution`, `/api/prediction-models/<id>/history`); the apps only draw it. The Chart.js configuration `{type, data, options}` is made by two functions with the same names in every app:
+
+| | Configuration | Drawn by |
+|---|---|---|
+| Flask | `app/static/js/charts.js` | `templates/predictions/show.html`: Chart.js from the CDN with a script tag, `fetch` with the Flask session, `new Chart(canvas, config)` |
+| React | `react-app/src/charts.ts` | `PredictionDetails.tsx` with `react-chartjs-2` (`<Line>`, `<Chart>`) |
+| Vue | `vue-app/src/charts.ts` (same file as React) | `PredictionDetails.vue` with `vue-chartjs` (`<Line>`, `<Chart>`) |
+
+In React and Vue, click a prediction in the list to see its charts.
+
 ## JSON API
 
 The React and Vue apps use a JSON API under `/api` (blueprint `app/api`, one module per entity like `app/web`).
@@ -132,6 +149,8 @@ The React and Vue apps use a JSON API under `/api` (blueprint `app/api`, one mod
 | `GET /api/prediction-models` | prediction models with cupcake, store, d, σ, c, p, s and critical ratio |
 | `GET /api/predictions` | predictions, newest date first, with cupcake, store, model, date and recommended quantity |
 | `POST /api/predictions` | body `{"prediction_model_id": "...", "date": "YYYY-MM-DD"}`. **201** with the new prediction, **400** with `{"errors": {field: message}}`, **409** if the model already has a prediction for that date |
+| `GET /api/predictions/<id>/distribution` | chart data: the demand curve N(d, σ) as points `{x, y}` from d − 3σ to d + 3σ (including x = Q), with d, σ, Q and the critical ratio |
+| `GET /api/prediction-models/<id>/history?days=28` | chart data: per day recommended, baked (plan) and sold (sales, `null` until recorded) for the model's cupcake at its store, oldest first |
 
 **Documentation:** http://localhost:5000/api/docs (Swagger UI) shows the API described in `app/api/openapi.yaml` (served at `/api/openapi.yaml`). To try the calls, either log in to the Flask app in the same browser first, or click **Authorize** and paste an access token of the `cupcakes-spa` client. When you add or change an endpoint, update `openapi.yaml` too: `tests/test_api_docs.py` fails if a route or a response field is missing from it.
 
@@ -250,7 +269,7 @@ pytest
 - `tests/test_predictions.py` – creating predictions, result page and list
 - `tests/test_plans.py` – confirming plans and the plan list
 - `tests/test_sales.py` – recording sales and the sales list
-- `tests/test_api.py` – JSON API endpoints, access token checks (with a test signing key instead of Keycloak) and errors
+- `tests/test_api.py` – JSON API endpoints (including the chart data), access token checks (with a test signing key instead of Keycloak) and errors
 - `tests/test_api_docs.py` – `openapi.yaml` describes every API route and response field, and the Swagger UI page works
 - `tests/test_seed_demo.py` – the demo data command adds the data and the sales history, and can run again
 - `tests/test_pages.py` – pages through the Flask test client: login redirects, profile, admin-only user list and user creation

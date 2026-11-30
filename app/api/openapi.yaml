@@ -32,6 +32,37 @@ paths:
                 items: { $ref: "#/components/schemas/PredictionModel" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /api/prediction-models/{model_id}/history:
+    get:
+      summary: Recommended, baked and sold cupcakes per day (chart data)
+      description: |
+        For the model's cupcake at its store: one entry per day with a confirmed plan,
+        from `days` days ago up to today, oldest first. The plan may come from another model's prediction
+        (there is one plan per cupcake, store and date).
+      tags: [Charts]
+      parameters:
+        - name: model_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: days
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 365, default: 28 }
+      responses:
+        "200":
+          description: The history
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/History" }
+        "400":
+          description: days is not a whole number from 1 to 365
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationErrors" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /api/predictions:
     get:
       summary: List predictions
@@ -88,6 +119,27 @@ paths:
                 errors:
                   date: This model already has a prediction for this date.
 
+  /api/predictions/{prediction_id}/distribution:
+    get:
+      summary: Demand curve of a prediction (chart data)
+      description: |
+        Points of the normal curve of daily demand N(d, σ) from d − 3σ to d + 3σ, including x = Q,
+        so a chart can fill the area up to Q (its size is the critical ratio). Empty with σ = 0.
+      tags: [Charts]
+      parameters:
+        - name: prediction_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The curve and the numbers to mark on it
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Distribution" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -102,6 +154,12 @@ components:
       description: Login session of the Flask app (sent by the browser automatically)
 
   responses:
+    NotFound:
+      description: No such prediction or prediction model
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { error: Not found. }
     Unauthorized:
       description: No valid login (missing, expired or wrong token)
       content:
@@ -160,6 +218,42 @@ components:
           type: object
           description: Message per field (prediction_model_id, date, or request for a body that is not JSON)
           additionalProperties: { type: string }
+
+    Distribution:
+      type: object
+      required: [prediction, average_demand, demand_std_dev, recommended_quantity, critical_ratio, points]
+      properties:
+        prediction: { $ref: "#/components/schemas/Prediction" }
+        average_demand: { type: number, description: "d", example: 150 }
+        demand_std_dev: { type: number, description: "σ", example: 30 }
+        recommended_quantity: { type: integer, description: "Q", example: 141 }
+        critical_ratio: { type: number, description: "CR = area left of Q", example: 0.3846 }
+        points:
+          type: array
+          items:
+            type: object
+            required: [x, y]
+            properties:
+              x: { type: number, description: "Cupcakes per day" }
+              y: { type: number, description: "Probability density" }
+
+    History:
+      type: object
+      required: [prediction_model, cupcake, store, days]
+      properties:
+        prediction_model: { $ref: "#/components/schemas/Ref" }
+        cupcake: { $ref: "#/components/schemas/Ref" }
+        store: { $ref: "#/components/schemas/Ref" }
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, recommended, baked, sold]
+            properties:
+              date: { type: string, format: date }
+              recommended: { type: integer, description: "Recommended quantity of the plan's prediction" }
+              baked: { type: integer, description: "Quantity confirmed in the plan" }
+              sold: { type: integer, nullable: true, description: "Null until the sales are recorded" }
 
     Error:
       type: object

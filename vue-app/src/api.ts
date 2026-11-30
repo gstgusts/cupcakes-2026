@@ -1,5 +1,5 @@
 import { keycloak } from './keycloak.ts'
-import type { FieldErrors, NewPrediction, Prediction, PredictionModel } from './types.ts'
+import type { Distribution, FieldErrors, History, NewPrediction, Prediction, PredictionModel } from './types.ts'
 
 /** An API answer that is not 2xx. `errors` holds the field messages of 400 and 409 answers. */
 export class ApiError extends Error {
@@ -46,4 +46,7 @@ export const api = {
   predictions: () => request<Prediction[]>('/predictions'),
   createPrediction: (input: NewPrediction) =>
     request<Prediction>('/predictions', { method: 'POST', body: JSON.stringify(input) }),
+  // Chart data
+  distribution: (predictionId: string) => request<Distribution>(`/predictions/${predictionId}/distribution`),
+  history: (modelId: string) => request<History>(`/prediction-models/${modelId}/history`),
 }

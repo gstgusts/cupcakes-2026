@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api.ts'
 import { keycloak } from './keycloak.ts'
+import PredictionDetails from './PredictionDetails.tsx'
 import PredictionForm from './PredictionForm.tsx'
 import PredictionList from './PredictionList.tsx'
 import type { Prediction, PredictionModel } from './types.ts'
@@ -9,6 +10,8 @@ export default function App() {
   const [models, setModels] = useState<PredictionModel[]>([])
   const [predictions, setPredictions] = useState<Prediction[]>([])
   const [error, setError] = useState('')
+  // The prediction whose charts are shown; null shows the form and the list
+  const [selected, setSelected] = useState<Prediction | null>(null)
 
   // Reloads the list after a prediction is created
   const loadPredictions = useCallback(() => {
@@ -46,8 +49,14 @@ export default function App() {
 
       <main className="mx-auto w-full max-w-5xl space-y-8 px-6 py-12">
         {error && <p className="alert-error">{error}</p>}
-        <PredictionForm models={models} onCreated={loadPredictions} />
-        <PredictionList predictions={predictions} />
+        {selected ? (
+          <PredictionDetails prediction={selected} onBack={() => setSelected(null)} />
+        ) : (
+          <>
+            <PredictionForm models={models} onCreated={loadPredictions} />
+            <PredictionList predictions={predictions} onSelect={setSelected} />
+          </>
+        )}
       </main>
     </div>
   )

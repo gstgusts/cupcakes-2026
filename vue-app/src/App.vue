@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { api } from './api.ts'
 import { keycloak } from './keycloak.ts'
+import PredictionDetails from './PredictionDetails.vue'
 import PredictionForm from './PredictionForm.vue'
 import PredictionList from './PredictionList.vue'
 import type { Prediction, PredictionModel } from './types.ts'
@@ -9,6 +10,8 @@ import type { Prediction, PredictionModel } from './types.ts'
 const models = ref<PredictionModel[]>([])
 const predictions = ref<Prediction[]>([])
 const error = ref('')
+// The prediction whose charts are shown; null shows the form and the list
+const selected = ref<Prediction | null>(null)
 
 // Reloads the list after a prediction is created
 function loadPredictions() {
@@ -50,8 +53,11 @@ function signOut() {
 
     <main class="mx-auto w-full max-w-5xl space-y-8 px-6 py-12">
       <p v-if="error" class="alert-error">{{ error }}</p>
-      <PredictionForm :models="models" @created="loadPredictions" />
-      <PredictionList :predictions="predictions" />
+      <PredictionDetails v-if="selected" :prediction="selected" @back="selected = null" />
+      <template v-else>
+        <PredictionForm :models="models" @created="loadPredictions" />
+        <PredictionList :predictions="predictions" @select="(prediction) => (selected = prediction)" />
+      </template>
     </main>
   </div>
 </template>

@@ -1,13 +1,13 @@
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from authlib.jose import JsonWebKey, JsonWebToken
 
 from app import db
-from app.models import Cupcake, CupcakeType, Prediction, PredictionModel, Store
+from app.models import Cupcake, CupcakeType, Plan, Prediction, PredictionModel, Sales, Store, User
 from app.services import token_auth
 
 ISSUER = "http://localhost:8080/realms/cupcakes"
@@ -237,3 +237,87 @@ def test_wrong_method_returns_json(client):
     response = client.delete("/api/predictions", headers=bearer())
     assert response.status_code == 405
     assert response.json == {"error": "Method not allowed."}
+
+
+# --- Chart data
+
+@pytest.fixture
+def prediction_id(app, model_id):
+    with app.app_context():
+        prediction = Prediction(prediction_model_id=model_id, date=date(2027, 6, 1), recommended_quantity=141)
+        db.session.add(prediction)
+        db.session.commit()
+        return prediction.id
+
+
+def test_distribution(client, prediction_id):
+    response = client.get(f"/api/predictions/{prediction_id}/distribution", headers=bearer())
+    assert response.status_code == 200
+    data = response.json
+    assert set(data) == {"prediction", "average_demand", "demand_std_dev", "recommended_quantity",
+                         "critical_ratio", "points"}
+    assert (data["average_demand"], data["demand_std_dev"], data["recommended_quantity"]) == (150, 30, 141)
+    assert data["critical_ratio"] == pytest.approx(5 / 13)
+    assert data["prediction"]["id"] == str(prediction_id)
+    assert {"x": 141, "y": pytest.approx(0.01271, abs=1e-5)} in data["points"]
+
+
+def test_distribution_unknown_prediction(client):
+    response = client.get(f"/api/predictions/{uuid.uuid4()}/distribution", headers=bearer())
+    assert response.status_code == 404
+    assert response.json == {"error": "Not found."}
+
+
+def _add_plan(app, model_id, day, baked, sold=None):
+    """A plan (and the day's sales, if sold is given) for the model's cupcake and store."""
+    with app.app_context():
+        # Queries first: they flush the session, which must not happen with half-built objects
+        model = db.session.get(PredictionModel, model_id)
+        user = User.find_by_email("user1@example.com")
+        prediction = Prediction(prediction_model=model, date=day, recommended_quantity=141)
+        plan = Plan(date=day, cupcake_id=model.cupcake_id, store_id=model.store_id, prediction=prediction,
+                    quantity_confirmed=baked, confirmed_by=user)
+        db.session.add(plan)
+        if sold is not None:
+            db.session.add(Sales(plan=plan, date=day, quantity_sold=sold, revenue=sold * Decimal("15")))
+        db.session.commit()
+
+
+def test_history(app, client, model_id):
+    today = date.today()
+    _add_plan(app, model_id, today - timedelta(days=2), baked=141, sold=120)
+    _add_plan(app, model_id, today - timedelta(days=1), baked=150, sold=150)
+    _add_plan(app, model_id, today, baked=141)                         # sales not recorded yet
+    _add_plan(app, model_id, today - timedelta(days=40), baked=100, sold=90)  # older than 28 days
+    _add_plan(app, model_id, today + timedelta(days=1), baked=141)     # future: not history
+
+    response = client.get(f"/api/prediction-models/{model_id}/history", headers=bearer())
+    assert response.status_code == 200
+    data = response.json
+    assert data["prediction_model"]["id"] == str(model_id)
+    assert data["store"]["name"] == "Riga Centre"
+    assert data["days"] == [
+        {"date": (today - timedelta(days=2)).isoformat(), "recommended": 141, "baked": 141, "sold": 120},
+        {"date": (today - timedelta(days=1)).isoformat(), "recommended": 141, "baked": 150, "sold": 150},
+        {"date": today.isoformat(), "recommended": 141, "baked": 141, "sold": None},
+    ]
+
+    # More days include the older plan
+    longer = client.get(f"/api/prediction-models/{model_id}/history?days=60", headers=bearer()).json
+    assert len(longer["days"]) == 4
+
+
+@pytest.mark.parametrize("days", ["0", "366", "abc", "-5", "1.5"])
+def test_history_invalid_days(client, model_id, days):
+    response = client.get(f"/api/prediction-models/{model_id}/history?days={days}", headers=bearer())
+    assert response.status_code == 400
+    assert "days" in response.json["errors"]
+
+
+def test_history_unknown_model(client):
+    assert client.get(f"/api/prediction-models/{uuid.uuid4()}/history", headers=bearer()).status_code == 404
+
+
+@pytest.mark.parametrize("url", ["/api/predictions/{id}/distribution", "/api/prediction-models/{id}/history"])
+def test_chart_data_requires_login(client, url):
+    assert client.get(url.format(id=uuid.uuid4())).status_code == 401

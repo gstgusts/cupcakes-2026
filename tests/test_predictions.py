@@ -125,3 +125,24 @@ def test_prediction_models_list_links_to_new_prediction(client, login, model_id)
 def test_nav_shows_predictions_link(client, login):
     login()
     assert b'href="/predictions/"' in client.get("/profile/").data
+
+
+def test_result_page_has_charts(app, client, login, model_id):
+    login()
+    response = _create(client, model_id, follow_redirects=True)
+    with app.app_context():
+        prediction_id = Prediction.query.filter_by(prediction_model_id=model_id).one().id
+    # Chart.js from the CDN, the shared configurations, and the two API endpoints for the data
+    assert b"cdn.jsdelivr.net/npm/chart.js@4" in response.data
+    assert b"/static/js/charts.js" in response.data
+    assert f"/api/predictions/{prediction_id}/distribution".encode() in response.data
+    assert f"/api/prediction-models/{model_id}/history".encode() in response.data
+    assert b'id="distribution-chart"' in response.data
+    assert b'id="history-chart"' in response.data
+
+
+def test_chart_configurations_are_served(client):
+    response = client.get("/static/js/charts.js")
+    assert response.status_code == 200
+    assert b"function distributionChart(data)" in response.data
+    assert b"function historyChart(data)" in response.data

@@ -46,7 +46,7 @@ The realm is imported only on Keycloak's first start. After changing the realm f
 
 ## Demo data
 
-With the containers running, add demo cupcakes, prediction models and predictions:
+With the containers running, add demo cupcakes, prediction models, predictions and a sales history:
 
 ```sh
 ./seed-demo.sh        # macOS/Linux/Git Bash
@@ -57,9 +57,10 @@ It runs `flask --app run seed-demo` in the `web` container. The data is in `app/
 
 - 5 cupcakes, one or two per type
 - 8 prediction models at both stores, including the lecture examples "Case 3" (bake 141) and "Slide 9" (bake 142)
-- a prediction for each model for today and the next 6 days
+- a prediction for each model for today and the next 6 days (to confirm as plans in the app)
+- a history for the last 28 days, for charts: for each model and day a prediction, a plan confirmed by `user1` (the recommended quantity, sometimes 5 or 10 more or fewer) and the sales. The demand of each day is random around the model's average d with deviation σ and 25 % higher on Saturdays and Sundays, so weekends often sell out. Sales are never more than was baked; revenue is sold × selling price. The random numbers depend only on cupcake, store and date, so every run and every database gets the same history.
 
-Running it again adds only what is missing. After `docker compose down -v`, run it again to get the demo data back.
+Running it again adds only what is missing (a new day's history and predictions when the date changes). A plan that already exists for a past day is kept and only gets the sales if it has none. After `docker compose down -v`, run it again to get the demo data back.
 
 ## How login works
 
@@ -251,7 +252,7 @@ pytest
 - `tests/test_sales.py` – recording sales and the sales list
 - `tests/test_api.py` – JSON API endpoints, access token checks (with a test signing key instead of Keycloak) and errors
 - `tests/test_api_docs.py` – `openapi.yaml` describes every API route and response field, and the Swagger UI page works
-- `tests/test_seed_demo.py` – the demo data command adds the data and can run again
+- `tests/test_seed_demo.py` – the demo data command adds the data and the sales history, and can run again
 - `tests/test_pages.py` – pages through the Flask test client: login redirects, profile, admin-only user list and user creation
 
 GitHub Actions (`.github/workflows/build.yml`) runs the tests on every push and pull request, then builds the Docker image, smoke-tests it and pushes it to `ghcr.io` (on `main` only).
